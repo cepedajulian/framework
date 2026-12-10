@@ -1,533 +1,609 @@
-# DasIntranet Framework
+# Dasintranet Framework 2.0.0
 
-**Versión 1.0.2** · **PHP 8.4** · **Composer / PSR-4**
+Microframework PHP nativo para aplicaciones web y APIs REST. SQL directo mediante PDO, vistas PHP sin compilación, enrutamiento y clientes HTTP. Sin dependencias PHP externas, sin estructura MVC obligatoria y sin `.env` obligatorio.
 
-DasIntranet Framework es un microframework PHP orientado a aplicaciones web y APIs sencillas. Ofrece enrutamiento HTTP, controladores, vistas con layouts, acceso a MariaDB/MySQL mediante PDO y clientes HTTP basados en cURL.
+## Índice
 
-## Novedades de la versión 1.0.2
+- [Requisitos e instalación](#requisitos-e-instalación)
+- [Primer proyecto](#primer-proyecto)
+- [Directorios y configuración](#directorios-y-configuración)
+- [Rutas y middleware](#rutas-y-middleware)
+- [Request y Response](#request-y-response)
+- [Vistas](#vistas)
+- [Base de datos](#base-de-datos)
+- [API REST, autenticación y seguridad](#api-rest-autenticación-y-seguridad)
+- [Clientes HTTP](#clientes-http)
+- [Pruebas y publicación](#pruebas-y-publicación)
+- [Migración y licencia](#migración-y-licencia)
 
-- **`ApiFree` y sesión web:** reenvía automáticamente el identificador de la sesión PHP activa a la misma instancia del servidor, únicamente por HTTPS y con un destino confiable. No envía cookies a servicios externos. Se libera el bloqueo de la sesión durante cURL y se restablece después, incluso ante errores.
-- **`ApiFree` y body:** conserva literalmente los cuerpos enviados como string; mantiene el comportamiento heredado para arrays; añade modos explícitos `json` y `form`. Permite recuperar tanto la respuesta decodificada en `$response` como el cuerpo exacto en `$rawBody`.
-- **Respuesta HTTP:** `ApiFree` conserva el código de estado y reenvía únicamente determinadas cabeceras seguras, con `$forwardResponse = true` por defecto para compatibilidad. Nunca reenvía `Set-Cookie` ni `Content-Length`.
-- **Sin cambios en el orden de argumentos:** `__construct($url, $method, $body)` y `exec($url, $method, $body)` mantienen su contrato posicional.
-- **Pruebas:** `php tests/apifree_compat.php` comprueba la compatibilidad sin depender de una API externa.
+## Requisitos e instalación
 
-## Cambios introducidos en la versión 1.0.1
+PHP 8.4 o posterior dentro de la serie 8.x, Composer 2. PDO y `pdo_mysql` solo para DB; `curl` solo para clientes HTTP. PHP incluye JSON. Se recomienda PHP-FPM con Nginx en producción; el servidor integrado es solo para desarrollo. El diseño utiliza estado estático por petición PHP convencional; no está diseñado para workers persistentes que atiendan simultáneamente varias peticiones (Swoole, RoadRunner, etc.).
 
-- **`Loader` integrado en el framework**: inicializa vistas, funciones auxiliares y archivos de rutas sin necesitar un `app/loader.php` propio.
-- **PSR-4**: nombres y rutas de las clases adecuados para Composer y sistemas Linux sensibles a mayúsculas/minúsculas.
-- **Estilo PSR-12** aplicado a las clases.
-- **Enrutamiento mejorado**: métodos `GET`, `POST`, `PUT`, `PATCH` y `DELETE`, parámetros de ruta, separación del *query string* y respuesta 404.
-- **Vistas más robustas**: `render()` y `extend()`, resolución segura de rutas, soporte de notación con puntos y limpieza de búferes ante excepciones.
-- **PDO**: consultas preparadas, conexión `utf8mb4`, validación de nombres de tabla/campo en `find()` y transacciones explícitas.
-- **Clientes API**: verificación de certificados HTTPS, tiempos de espera, estado HTTP y un cliente cURL interno compartido.
-- **Seguridad de sesiones** (en 1.0.1): `ApiFree` exigía una activación explícita para reenviar la cookie. En 1.0.2 el reenvío es automático, pero únicamente para un servidor interno confiable por HTTPS.
+Paquete: `dasintranet/framework`, namespace `Dasintranet\Framework`, autoload PSR-4.
 
-> **Nota de compatibilidad:** aunque se conservan las principales firmas públicas, los cambios en excepciones, transacciones y envío de cookies deben revisarse al migrar desde la versión 1.0.
+Una vez publicado el tag `v2.0.0` en el repositorio del paquete y disponible en Packagist:
 
-## Requisitos
-
-- PHP **8.4** (restricción de Composer: `^8.4`).
-- Composer 2.
-- Extensiones `json` y `pdo`.
-- Extensión `pdo_mysql` para utilizar `Db` con MariaDB/MySQL.
-- Extensión `curl` para utilizar `Api` y `ApiFree`.
-- MariaDB o MySQL solo si tu aplicación utiliza base de datos.
-
-## Estructura del paquete
-
-```text
-framework/
-├── composer.json
-├── README.md
-├── src/
-│   ├── App.php          # Router y despacho HTTP
-│   ├── Controller.php   # Clase base opcional de controladores
-│   ├── View.php         # Renderizado de vistas y layouts
-│   ├── Loader.php       # Inicialización de aplicaciones
-│   ├── Db.php           # Acceso a MariaDB/MySQL con PDO
-│   ├── Api.php          # Cliente HTTP con token Bearer / Basic
-│   ├── ApiFree.php      # Cliente HTTP sin token
-│   └── HttpClient.php   # Adaptador interno de cURL
-└── tests/
-    └── apifree_compat.php
+```bash
+composer require dasintranet/framework:^2.0
 ```
 
-El namespace del paquete es `Dasintranet\Framework\` y Composer lo asocia con `src/`.
-
-## Instalación con Composer
-
-El nombre del paquete declarado en `composer.json` es **`dasintranet/framework`**.
-
-### Opción A: framework y aplicación en repositorios y carpetas separados
-
-Es útil para desarrollar localmente sin duplicar el código del framework:
-
-```text
-proyectos/
-├── framework/        # Repositorio de este paquete
-└── dasintranet/      # Repositorio de la aplicación
-```
-
-En el `composer.json` **de la aplicación**:
+Para desarrollar con el framework local (sin publicar todavía), organiza dos carpetas hermanas `framework/` (este paquete) y `miapp/`. En `miapp/composer.json`:
 
 ```json
 {
-  "name": "dasintranet/ejemplo",
-  "type": "project",
-  "require": {
-    "php": "^8.4",
-    "dasintranet/framework": "^1.0"
-  },
-  "repositories": [
-    {
-      "type": "path",
-      "url": "../framework",
-      "options": {
-        "symlink": true,
-        "versions": {
-          "dasintranet/framework": "1.0.2"
-        }
-      }
-    }
-  ],
-  "autoload": {
-    "psr-4": {
-      "App\\Controllers\\": "app/controllers/"
-    }
-  }
+    "name": "miapp/web",
+    "type": "project",
+    "require": {"php": "^8.4", "dasintranet/framework": "^2.0"},
+    "repositories": [{"type": "path", "url": "../framework", "options": {"symlink": true, "versions": {"dasintranet/framework": "2.0.0"}}}],
+    "autoload": {"psr-4": {"App\\Controllers\\": "app/controllers/"}}
 }
 ```
-
-Desde la carpeta de la aplicación:
 
 ```bash
 composer install
 ```
 
-Composer cargará el paquete mediante `vendor/autoload.php`. **No copies manualmente `src/` a `vendor/`**.
+Si el repositorio del paquete no está en Packagist, se puede declarar como repositorio Composer de tipo `vcs` con su URL Git real. El `composer.json` del paquete debe estar en la raíz del repositorio/tag. Si el framework se encuentra dentro de otro repositorio, publica el paquete por separado o usa una estrategia de distribución compatible. No se ha publicado ningún tag desde esta entrega.
 
-### Opción B: instalar desde el repositorio Git del framework
+## Primer proyecto
 
-Si publicás este paquete en GitHub y lo etiquetás como `v1.0.2`, la aplicación puede declarar un repositorio de tipo `vcs`:
-
-```json
-{
-  "require": {
-    "php": "^8.4",
-    "dasintranet/framework": "^1.0"
-  },
-  "repositories": [
-    {
-      "type": "vcs",
-      "url": "https://github.com/cepedajulian/framework"
-    }
-  ]
-}
-```
-
-## Uso rápido: aplicación mínima
-
-La siguiente estructura pertenece a **tu aplicación**, no al repositorio del framework:
+Ejemplo web + API, sin base de datos. Incluido también en `examples/starter/` como proyecto de referencia; para probarlo desde esa carpeta ajusta la ruta de Composer al directorio del framework (`../..` en el ejemplo incluido).
 
 ```text
-dasintranet/
+miapp/
 ├── app/
-│   ├── controllers/
-│   │   └── HomeController.php
-│   ├── routes/
-│   │   └── web.php
+│   ├── controllers/HomeController.php
+│   ├── routes/web.php
 │   └── views/
-│       ├── hello.php
-│       ├── error404.php          # Opcional
-│       └── layouts/
-│           ├── appHead.php
-│           └── appFooter.php
-├── public/
-│   └── index.php
+│       ├── home.php
+│       └── layouts/app.php
+├── public/index.php
 ├── composer.json
-└── vendor/                       # Generado por Composer
+└── vendor/             # generado por Composer
 ```
 
-### 1. Punto de entrada: `public/index.php`
+`public/index.php`:
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-require_once dirname(__DIR__) . '/vendor/autoload.php';
+require dirname(__DIR__) . '/vendor/autoload.php';
 
-try {
-    \Dasintranet\Framework\Loader::run(dirname(__DIR__) . '/app');
-} catch (Throwable $e) {
-    error_log((string) $e);
-    http_response_code(500);
-    header('Content-Type: text/plain; charset=utf-8');
-    echo 'Internal Server Error';
-}
+use Dasintranet\Framework\Loader;
+
+Loader::run(dirname(__DIR__) . '/app');
 ```
 
-`Loader::run()` registra los archivos de rutas y procesa la petición. `Loader::boot($directorio)` registra rutas, vistas y funciones auxiliares **sin despachar** una petición, por ejemplo en una herramienta CLI.
-
-El cargador busca:
-
-- `app/views/` para las vistas;
-- `app/controllers/functions.php`, opcional, para funciones auxiliares;
-- todos los archivos `app/routes/*.php`, en orden alfabético.
-
-Los controladores se cargan mediante PSR-4 de Composer; no se incluyen manualmente con `require_once`.
-
-### 2. Rutas: `app/routes/web.php`
+`app/routes/web.php`:
 
 ```php
 <?php
-
-declare(strict_types=1);
 
 use App\Controllers\HomeController;
 use Dasintranet\Framework\App;
+use Dasintranet\Framework\Response;
 
-App::get('/', [HomeController::class, 'hello']);
-App::get('/hello', [HomeController::class, 'hello']);
-
-App::get('/api/usuarios/{id}', static fn (string $id): array => [
-    'id' => $id,
-]);
-
-// También están disponibles:
-// App::post('/usuarios', ...);
-// App::put('/usuarios/{id}', ...);
-// App::patch('/usuarios/{id}', ...);
-// App::delete('/usuarios/{id}', ...);
+App::get('/', [HomeController::class, 'index'])->name('home');
+App::get('/api/hello/{name}', static fn (string $name) => Response::json(['hello' => $name]));
 ```
 
-El enrutador envía los parámetros de ruta al callback en su orden de aparición. Los resultados `array` y `object` se convierten a JSON; las cadenas se envían como texto. Para una ruta inexistente devuelve HTTP **404** y, si existe, incluye `app/views/error404.php`.
-
-`HEAD` utiliza las rutas `GET` sin enviar cuerpo. El framework **no** ofrece automáticamente un sistema de middleware PSR-15, inyección de dependencias ni respuestas PSR-7.
-
-### 3. Controlador: `app/controllers/HomeController.php`
+`app/controllers/HomeController.php`:
 
 ```php
 <?php
 
-declare(strict_types=1);
-
 namespace App\Controllers;
 
-use Dasintranet\Framework\Controller;
 use Dasintranet\Framework\View;
 
-class HomeController extends Controller
+class HomeController
 {
-    public function hello(): string
+    public function index(): string
     {
-        return (new View())->extend('hello', [
-            'titulo' => 'Hola desde DasIntranet',
-            'mensaje' => 'Esta vista utiliza un encabezado y un pie comunes.',
-        ]);
+        return View::extend('home', ['title' => 'Mi primera aplicación']);
     }
 }
 ```
 
-`Controller` es una clase base vacía que podés extender. Para que Composer encuentre esta clase, el archivo y namespace deben coincidir exactamente con el mapeo `App\Controllers\` del `composer.json` de la aplicación.
-
-### 4. Vista: `app/views/hello.php`
+`app/views/home.php`:
 
 ```php
-<main>
-    <h1><?= htmlspecialchars($titulo, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></h1>
-    <p><?= htmlspecialchars($mensaje, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></p>
-</main>
+<h1><?= \Dasintranet\Framework\View::escape($title) ?></h1>
+<p>Dasintranet está funcionando.</p>
 ```
 
-El framework pone las claves del arreglo `$data` a disposición de la vista como variables PHP. Escapá siempre los datos variables al escribir HTML.
-
-### 5. Layouts
-
-Archivo `app/views/layouts/appHead.php`:
+`app/views/layouts/app.php`:
 
 ```php
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= htmlspecialchars($titulo ?? 'DasIntranet', ENT_QUOTES, 'UTF-8') ?></title>
+    <title><?= \Dasintranet\Framework\View::escape($title) ?></title>
 </head>
-<body>
-```
-
-Archivo `app/views/layouts/appFooter.php`:
-
-```html
-</body>
+<body><?= $content ?></body>
 </html>
 ```
 
-`View::extend('hello', $data)` concatena estos tres archivos en orden: **`appHead.php` → `hello.php` → `appFooter.php`**.
+Ejecutar desde `miapp/`:
 
-Si solo necesitás el contenido de la vista, sin layouts:
+```bash
+php -S 127.0.0.1:8080 -t public public/index.php
+curl http://127.0.0.1:8080/api/hello/Ana
+```
+
+Visita `http://127.0.0.1:8080/`. El servidor integrado con este router envía todas las peticiones a `index.php`; para servir archivos estáticos usa un router de desarrollo que devuelva `false` para archivos públicos reales o configura Nginx. Ejemplo orientativo de Nginx (adapta rutas y socket a tu servidor):
+
+```nginx
+server {
+    listen 80;
+    server_name ejemplo.com;
+    root /var/www/miapp/public;
+    index index.php;
+    location / { try_files $uri $uri/ /index.php?$query_string; }
+    location = /index.php {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+    }
+    location ~ \.php$ { return 404; }
+    location ~ /\. { deny all; }
+}
+```
+
+En producción configura HTTPS, permisos mínimos, `display_errors=Off` y logs privados. No expongas `vendor`, configuración ni secretos en el directorio público.
+
+## Directorios y configuración
+
+El framework no exige un `.env`, `config.php`, `app/`, `models/` ni un sistema de configuración central. Elige la estructura de tu proyecto. Composer resuelve controladores y otras clases según tu mapeo PSR-4. `Controller` es una clase base vacía, completamente opcional.
+
+`Loader::boot(string|array $configuration)` registra vistas, helpers y rutas sin despachar; `Loader::run(...)` hace lo mismo y llama a `App::run()`. Con un directorio de aplicación utiliza `views/`, `controllers/functions.php` si existe y `routes/*.php` en orden alfabético. Con un array los paths son explícitos y opcionales. Se cargan una vez por petición (`require_once`).
 
 ```php
-$html = (new \Dasintranet\Framework\View())->render('hello', [
-    'titulo' => 'Hola',
-    'mensaje' => 'Sin layout',
+use Dasintranet\Framework\Loader;
+
+Loader::run([
+    'views' => __DIR__ . '/pantallas',
+    'functions' => [__DIR__ . '/helpers.php'],
+    'routes' => [__DIR__ . '/rutas/web.php', __DIR__ . '/rutas/api.php'],
 ]);
 ```
 
-También podés utilizar notación con puntos: `render('usuarios.detalle')` equivale a `app/views/usuarios/detalle.php`.
-
-> `extend()` requiere que existan ambos archivos `layouts/appHead.php` y `layouts/appFooter.php`; si falta alguno, se lanza una excepción.
-
-### 6. Ejecutar la aplicación localmente
-
-Desde la raíz **de la aplicación** (no del framework):
-
-```bash
-composer install
-php -S 127.0.0.1:8000 -t public public/index.php
-```
-
-Abrí `http://127.0.0.1:8000/` o `http://127.0.0.1:8000/hello`.
-
-En Nginx o Apache, el directorio público (*document root*) debe ser `public/` y las rutas dinámicas deben enviarse al controlador frontal `index.php`.
-
-## Base de datos: `Db`
-
-`Db` trabaja con MariaDB/MySQL a través de PDO. **No lee `.env` automáticamente.** Antes de instanciar `Db`, la aplicación debe definir estas constantes:
+Sin Loader:
 
 ```php
-<?php
+use Dasintranet\Framework\App;
+use Dasintranet\Framework\View;
 
-declare(strict_types=1);
-
-// set.php, cargado por el punto de entrada ANTES de usar Db.
-define('DatabaseServer', getenv('DB_HOST') ?: '127.0.0.1');
-define('Database', getenv('DB_NAME') ?: 'ejemplo');
-define('DatabaseUser', getenv('DB_USER') ?: '');
-define('DatabasePassword', getenv('DB_PASSWORD') ?: '');
+View::setPath(__DIR__ . '/plantillas');
+App::get('/', static fn () => View::render('inicio'));
+App::run();
 ```
 
-Configurá estas variables de entorno desde PHP-FPM, Docker o el servidor. **Si creás `set.php`, agregá** `require_once dirname(__DIR__) . '/set.php';` **al principio de `public/index.php`, antes de utilizar `Db`.** No subas credenciales reales al repositorio.
+Solo DB o solo View no requieren `App::run()`. Cada componente se configura por separado. Puedes usar constantes heredadas para DB, arrays PHP o variables de entorno reales (`getenv`). Docker Compose puede cargar su propio `.env`; el framework no lo interpreta. No almacenes secretos en Git ni en el webroot.
 
-### Consultas
+## Rutas y middleware
+
+```php
+use Dasintranet\Framework\App;
+use Dasintranet\Framework\Response;
+
+App::get('/alumnos/nuevo', static fn () => 'Nuevo');
+App::get('/alumnos/{id}', static fn (string $id) => ['id' => $id])
+    ->where('id', '[0-9]+')->name('alumnos.show');
+App::post('/alumnos', static fn () => Response::noContent());
+$url = App::url('alumnos.show', ['id' => 42]);
+```
+
+Métodos de registro: `get`, `post`, `put`, `patch`, `delete`, `head`, `options` (todos reciben URI y callback, retornan manejador fluido). Los callbacks pueden ser closures, funciones o `[Clase::class, 'metodo']` (estático o instancia con constructor sin argumentos). Los parámetros de ruta llegan como strings en orden de aparición. Rutas estáticas tienen prioridad dentro de cada método; las dinámicas se evalúan en orden de registro. Duplicados exactos del mismo método/path y nombres repetidos se rechazan. Usa restricciones para evitar ambigüedad entre patrones dinámicos. `where()` recibe una expresión regular sin delimitadores `~` (no debe proceder de entrada de usuario). `name()` asigna nombre único. `url()` valida, codifica parámetros y genera URL relativa con base path; no construye query strings.
+
+```php
+App::setBasePath('/administracion');  // rutas relativas a ese prefijo
+App::middleware(static function () {
+    // Middleware global para rutas encontradas.
+});
+App::middleware('auth', static function () {
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        session_start();
+    }
+    if (empty($_SESSION['user_id'])) {
+        return Response::redirect('/login');
+    }
+    return true;
+});
+App::group('/admin', static function () {
+    App::get('/usuarios', static fn () => 'Usuarios');
+})->middleware('auth');
+```
+
+Los grupos pueden anidarse. Orden: middleware global, grupos externos a internos y ruta. Cada middleware sin argumentos devuelve `null` o `true` para continuar, `false` para 403 o una respuesta para detener el despacho. También puedes pasar un callback directamente a `->middleware(...)` o varios nombres. No es una cadena PSR-15 ni ejecuta lógica posterior al controlador.
+
+`App::run()` ejecuta y envía la respuesta. Arrays/objetos se convierten automáticamente a JSON; strings/escalares y `echo` legado generan salida (no mezclar `echo` con `Response` o JSON). `Response` es preferible para controlar cabeceras/estado. HEAD explícito o fallback GET sin cuerpo, OPTIONS automático para rutas existentes, 404 si no existe ruta, 405 con `Allow` si no admite el método. CORS preflight puede responder antes del router. No simules PUT con `_method`; usa el método real.
+
+```php
+App::debug(false); // predeterminado
+App::errorHandler(static function (Throwable $e) {
+    return Response::text('Error interno', 500);
+});
+```
+
+El handler recibe la excepción y debe devolver un `Response` (otro retorno usa el tratamiento predeterminado). JSON de entrada inválido produce 400 si llega al router; excepciones de aplicación producen 500. Los mensajes internos no se devuelven salvo debug; el log puede contener detalles sensibles, protégelo. Para errores automáticos se busca `errors.404`, `error404`, etc., salvo si el cliente solicita JSON con `Accept` o envía JSON. Si no existen vistas de error se devuelve texto genérico. El framework no atrapa errores fatales anteriores a la ejecución ni todos los errores de servidor.
+
+## Request y Response
+
+```php
+use Dasintranet\Framework\Request;
+use Dasintranet\Framework\Response;
+
+$id = Request::get('id', 0);
+$name = Request::post('nombre');
+$authorization = Request::bearerToken();
+$apiKey = Request::header('X-API-Key');
+return Response::json(['ok' => true], 201);
+```
+
+| Request (estático) | Resultado |
+|---|---|
+| `method()`, `uri()`, `path()` | Método, URI original, path sin query |
+| `get($key=null,$default=null)`, `post(...)` | Array completo o valor |
+| `input($key=null,$default=null)` | GET/HEAD: query; JSON: cuerpo decodificado; POST: formulario; PUT/PATCH/etc. urlencoded: parseo del cuerpo |
+| `body()` | Cuerpo crudo almacenado una vez |
+| `json($assoc=true)` | JSON decodificado; excepción para JSON inválido |
+| `header($name,$default=null)` | Cabecera o valor por defecto |
+| `bearerToken()` | Token sintácticamente válido o null; no autentica |
+| `isJson()`, `isAjax()` | Tipo JSON / cabecera X-Requested-With |
+| `file($key=null)` | Datos de `$_FILES` (normalmente multipart POST) |
+| `ip()` | `REMOTE_ADDR`, sin confiar en cabeceras proxy |
+
+Los datos de entrada no están validados automáticamente. JSON puede ser un valor escalar; valida que sea objeto/array cuando corresponda. Para multipart en métodos distintos de POST, gestiona `request_parse_body()` explícitamente en PHP 8.4 antes de leer el cuerpo. Valida tamaño, extensión, MIME y destino de archivos; usa `move_uploaded_file`. Nunca conviertas un nombre aportado por el usuario directamente en ruta de archivo.
+
+| Response (fábricas estáticas) | Firma |
+|---|---|
+| JSON | `json($data,$status=200,$headers=[])` |
+| HTML | `html($body,$status=200,$headers=[])` |
+| Texto | `text($body,$status=200,$headers=[])` |
+| Redirección | `redirect($url,$status=302)` |
+| Sin contenido | `noContent($headers=[])` |
+| Archivo | `file($path,$type='application/octet-stream')` |
+| Descarga | `download($path,$name=null,$type='application/octet-stream')` |
+
+Las cabeceras adicionales son arrays asociativos nombre => valor. Cada fábrica retorna un objeto Response con `status`, `headers`, `body`; `send($head=false)` lo envía (App lo hace automáticamente, no llamar dos veces). 204/205/304 y HEAD no emiten cuerpo. Usa rutas de archivo controladas y redirecciones a destinos permitidos; no pases URLs arbitrarias del usuario. No implementa rangos HTTP ni streaming de respuestas JSON.
+
+## Vistas
+
+PHP nativo. `View::setPath($path)` define raíz, `getPath()` la consulta; `App::setViews()` y `getViews()` son aliases de compatibilidad. `render($name,$data=[])` retorna HTML; `partial(...)` equivale a render. Nombre sin `.php`: `alumnos.index` o `alumnos/index`. Se restringen archivos a la raíz configurada, incluyendo comprobación de enlaces simbólicos con `realpath`.
+
+```php
+use Dasintranet\Framework\View;
+
+View::setPath(__DIR__ . '/views');
+View::addPath('alumnos', __DIR__ . '/modules/alumnos/views');
+View::share(['appName' => 'Mi aplicación']);
+View::setLayout('app');
+$html = View::extend('alumnos::index', ['title' => 'Alumnos'], 'admin');
+```
+
+`extend($name,$data=[],$layout=null)` usa `layouts/app.php` por defecto o `layouts/admin.php` si se elige `admin`. Layout de módulo: `alumnos::admin` busca `layouts/admin.php` en su raíz registrada. Los layouts reciben los datos y `$content` (HTML ya renderizado; no escapar esa variable). Si no existe `layouts/app.php`, el layout `app` conserva compatibilidad con `layouts/appHead.php` y `layouts/appFooter.php` si existen ambos. `share($data)` acumula datos; valores de la vista tienen prioridad. `exists($name)` comprueba si la vista existe. No hay secciones, compilación ni caché automática. No cierres el búfer de salida del framework dentro de una plantilla.
+
+```php
+<?php use Dasintranet\Framework\View; ?>
+<?= View::partial('partials.menu', ['active' => 'home']) ?>
+<h1><?= View::escape($title) ?></h1>
+<script>const datos = <?= View::json($data) ?>;</script>
+```
+
+`escape($value)` aplica `htmlspecialchars` con UTF-8 y comillas; utiliza valores escalares/stringable. `json($value)` codifica JSON para una expresión JS dentro de un bloque `script` con flags HEX; no sustituye al escape de atributos HTML o URLs. El HTML de entrada no confiable siempre debe escaparse según contexto. Las plantillas son código PHP confiable, no un sandbox de seguridad. No hagas render de nombres de vista arbitrarios recibidos del cliente.
+
+## Base de datos
+
+Clase única estática `Db` (también `use Dasintranet\Framework\Db as DB;`). No instanciar. Una conexión PDO por petición, diferida hasta primera operación. No inicia sesión, ni carga vistas ni archivos de configuración.
 
 ```php
 use Dasintranet\Framework\Db;
 
-$db = new Db();
-
-$usuarios = $db->query(
-    'SELECT id, nombre FROM usuarios WHERE activo = ?',
-    [1]
-); // array de objetos (PDO::FETCH_OBJ)
-
-$usuario = $db->find('usuarios', 10);           // Busca por id; objeto o false
-$otro = $db->find('usuarios', 'email', $email);  // Busca por columna
-
-$afectadas = $db->query(
-    'UPDATE usuarios SET activo = ? WHERE id = ?',
-    [0, 10]
-); // Número de filas afectadas (int)
-
-$db->query(
-    'INSERT INTO usuarios (nombre) VALUES (?)',
-    ['Ana']
-);
-$id = $db->lastInsertId();
+Db::configure([
+    'host' => getenv('DB_HOST') ?: '127.0.0.1',
+    'port' => (int)(getenv('DB_PORT') ?: 3306),
+    'database' => getenv('DB_DATABASE') ?: 'miapp',
+    'username' => getenv('DB_USERNAME') ?: 'miapp',
+    'password' => getenv('DB_PASSWORD'), // debe existir (string)
+]);
 ```
 
-Se utilizan consultas preparadas con emulación deshabilitada. Los **valores** se pasan como parámetros; los nombres de tablas y columnas empleados en `find()` se validan por separado.
+Configura explícitamente las variables de entorno. `getenv` devuelve false si no existe: se rechaza para contraseñas. Alternativamente, define `DatabaseServer`, `Database`, `DatabaseUser`, `DatabasePassword` antes de usar DB. `configure()` reemplaza configuración (opciones omitidas vuelven a defaults/constantes), no abre conexión, libera la referencia anterior y rechaza el cambio durante transacción activa.
 
-### Transacciones
+| Opción | Default |
+|---|---|
+| `host`, `port` | localhost (o constante), 3306 |
+| `database`, `username`, `password` | constantes heredadas o null |
+| `charset` | utf8mb4 |
+| `collation`, `socket`, `ssl_ca` | null; socket Unix reemplaza host/port, CA habilita verificación de certificado |
+| `sql_mode` | TRADITIONAL; null conserva configuración del servidor |
+| `timeout` | 5 segundos (según controlador, no timeout SQL total) |
+| `emulate_prepares` | false (true admite parámetro nominal repetido, útil en Preceptoria) |
+| `persistent` | false; si true, PDO puede reutilizar conexión física entre peticiones, no recomendado sin revisar estado de sesión/aislamiento |
+
+`connection()` entrega PDO; `disconnect()` libera la referencia del framework, siempre que no haya transacción (otras referencias o statements pueden mantener conexión viva). `inTransaction()` no abre conexión si no existe. No se administra un pool ni conexiones simultáneas múltiples. En proyectos multiinstituto, resuelve el host con una lista permitida y selecciona DB antes de primera consulta; nunca derives el nombre de DB de un host sin validar. En PHP-FPM el estado dura la petición. Si usas `ssl_ca`, instala la CA correcta y prueba la identidad del servidor en tu entorno.
 
 ```php
-$db->transaction(static function (Db $db): void {
-    $db->query(
-        'UPDATE usuarios SET activo = ? WHERE id = ?',
-        [1, 10]
-    );
+$alumnos = Db::select('SELECT * FROM alumnos WHERE curso = ?', [3]);
+$alumno = Db::first('SELECT * FROM alumnos WHERE id = :id', ['id' => 15]);
+$total = Db::value('SELECT COUNT(*) FROM alumnos');
+$ids = Db::select('SELECT id FROM alumnos', [], PDO::FETCH_COLUMN);
+$alumno = Db::find('alumnos', 15);
+$alumno = Db::find('alumnos', 'documento', '12345678');
+Db::insert('INSERT INTO alumnos (nombre) VALUES (?)', ['Ana']);
+$id = Db::lastInsertId();
+Db::update('UPDATE alumnos SET nombre=? WHERE id=?', ['Eva', $id]);
+Db::delete('DELETE FROM alumnos WHERE id=?', [$id]);
+```
 
-    $db->query(
-        'INSERT INTO auditoria (usuario_id, accion) VALUES (?, ?)',
-        [10, 'activacion']
-    );
+| Método | Retorno / efecto |
+|---|---|
+| `select($sql,$params=[],$mode=PDO::FETCH_OBJ)` | array; permite FETCH_ASSOC, FETCH_COLUMN, etc. |
+| `first($sql,$params=[])` | objeto o false |
+| `value($sql,$params=[])` | valor primera columna o false |
+| `find($table,$id)` / `find($table,$column,$value)` | objeto o false; identificadores validados |
+| `insert`, `update`, `delete` (`$sql,$params=[]`) | int filas afectadas (no ID) |
+| `query($strinsql,$parameters=null)` | array si hay columnas, int si no (compatibilidad) |
+| `lastInsertId($name=null)` | string o false, directamente PDO; leer inmediatamente tras INSERT y antes de commit |
+| `prepare($sql)` | PDOStatement sin ejecutar |
+| `cursor($sql,$params=[])` | PDOStatement ejecutado; cerrar manualmente |
+| `configure($config)`, `disconnect()` | void |
+| `connection()` | PDO |
+| `beginTransaction()`, `commit()`, `rollBack()`, `inTransaction()` | bool |
+| `transaction($operation)` | retorno del callback; commit o rollback automático ante excepción |
+
+Usa placeholders para datos; nombres de tablas/columnas no son parámetros, seleccionarlos desde listas permitidas. Las consultas nativas no permiten repetir el mismo placeholder nominal; usa nombres diferentes o emulación activada explícitamente. `select` y los helpers cierran su cursor automáticamente. Con `cursor` o `prepare` eres responsable de cerrarlo. PDO MySQL suele usar resultados almacenados en buffer; cursor evita crear todo el array de objetos pero no garantiza streaming no buffered.
+
+```php
+$stmt = Db::prepare('UPDATE alumnos SET nota=? WHERE id=?');
+try {
+    foreach ($notas as $nota) {
+        $stmt->execute([$nota['nota'], $nota['id']]);
+    }
+} finally {
+    $stmt->closeCursor();
+}
+
+$stmt = Db::cursor('SELECT * FROM alumnos');
+try {
+    while ($row = $stmt->fetch()) {
+        // procesar fila
+    }
+} finally {
+    $stmt->closeCursor();
+}
+```
+
+Transacciones:
+
+```php
+Db::transaction(static function () {
+    Db::insert('INSERT INTO alumnos (nombre) VALUES (?)', ['Ana']);
+    Db::update('UPDATE contadores SET total=total+1');
+});
+
+Db::beginTransaction();
+try {
+    Db::update('UPDATE contadores SET total=0');
+    Db::commit();
+} catch (Throwable $e) {
+    if (Db::inTransaction()) {
+        Db::rollBack();
+    }
+    throw $e;
+}
+```
+
+No se permiten transacciones anidadas. No hagas `commit`, `rollback` ni DDL con commit implícito dentro del callback automático. Usa tablas transaccionales (InnoDB), no mantengas transacciones abiertas durante llamadas de red. PDO propaga errores mediante excepciones.
+
+## API REST, autenticación y seguridad
+
+Ejemplo CRUD (requiere una DB configurada y autenticación según tu caso):
+
+```sql
+CREATE TABLE alumnos (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    nombre VARCHAR(150) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
+```php
+use Dasintranet\Framework\{App, Db, Request, Response};
+
+App::group('/api/v1', static function () {
+    App::get('/alumnos', static fn () => Db::select('SELECT id,nombre FROM alumnos'));
+    App::get('/alumnos/{id}', static function (string $id) {
+        $row = Db::find('alumnos', $id);
+        return $row === false ? Response::json(['message'=>'No encontrado'], 404) : Response::json($row);
+    })->where('id', '[0-9]+');
+    App::post('/alumnos', static function () {
+        $data = Request::json();
+        $nombre = is_array($data) ? ($data['nombre'] ?? null) : null;
+        if (!is_string($nombre) || trim($nombre) === '' || strlen($nombre) > 150) {
+            return Response::json(['message'=>'Nombre inválido'], 422);
+        }
+        Db::insert('INSERT INTO alumnos (nombre) VALUES (?)', [trim($nombre)]);
+        return Response::json(['id'=>Db::lastInsertId()], 201);
+    });
+    App::put('/alumnos/{id}', static function (string $id) {
+        $data = Request::json();
+        $nombre = is_array($data) ? ($data['nombre'] ?? null) : null;
+        if (!is_string($nombre) || trim($nombre) === '' || strlen($nombre) > 150) {
+            return Response::json(['message'=>'Nombre inválido'], 422);
+        }
+        if (Db::find('alumnos', $id) === false) {
+            return Response::json(['message'=>'No encontrado'], 404);
+        }
+        Db::update('UPDATE alumnos SET nombre=? WHERE id=?', [trim($nombre),$id]);
+        return Response::noContent();
+    })->where('id', '[0-9]+');
+    App::delete('/alumnos/{id}', static function (string $id) {
+        return Db::delete('DELETE FROM alumnos WHERE id=?', [$id]) ? Response::noContent() : Response::json(['message'=>'No encontrado'],404);
+    })->where('id', '[0-9]+');
+}); // En producción, añade ->middleware('auth') o el middleware de token.
+```
+
+Este CRUD es un ejemplo de desarrollo; no publiques endpoints de escritura sin autorización. Valida reglas de negocio, permisos por registro, límites de tamaño y concurrencia. Códigos HTTP son independientes del formato de respuesta; no hay esquema JSON obligatorio. Prueba POST con `curl -H 'Content-Type: application/json' -H 'Accept: application/json' -d '{"nombre":"Ana"}' http://127.0.0.1:8080/api/v1/alumnos`.
+
+### Sesiones y CSRF
+
+Para aplicaciones web de mismo origen, normalmente bastan sesiones PHP. Inicia sesión solo donde se necesite; configura cookie Secure (HTTPS), HttpOnly, SameSite y `session.use_strict_mode`, regenera ID después de autenticar. El framework no administra usuarios.
+
+```php
+use Dasintranet\Framework\{App, Csrf, Request, Response};
+App::middleware('csrf', static function () {
+    if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
+    return Csrf::validate(Request::post('_token')) ? true : Response::text('CSRF inválido', 403);
 });
 ```
 
-Si ocurre una excepción, el framework ejecuta `rollBack()` y vuelve a lanzar esa excepción. **No admite transacciones anidadas**. `query()` por sí solo no abre una transacción explícita.
+Formulario con sesión previamente iniciada:
 
-## Clientes HTTP: `Api` y `ApiFree`
+```php
+<input type="hidden" name="_token" value="<?= \Dasintranet\Framework\View::escape(\Dasintranet\Framework\Csrf::token()) ?>">
+```
 
-Ambas clases ejecutan una petición al pasarles una URL en el constructor. Como alternativa, podés construirlas vacías y después llamar a `exec()`.
+`Csrf::token()` genera y guarda token en sesión activa; `validate($token)` devuelve bool y no inicia sesión; `rotate()` reemplaza token tras cambios de autenticación. Aplica middleware a operaciones con efecto (POST/PUT/PATCH/DELETE), no solo a algunas rutas. Si usas AJAX con JSON, pasa token en una cabecera y valida esa cabecera. CSRF no sustituye autorización ni protección XSS.
 
-### API con Bearer token
+### Tokens opacos para API
+
+`Token::generate()` devuelve 64 caracteres hexadecimales aleatorios; `hash($token)` calcula SHA-256; `verify($token,$hash)` compara de forma segura. No genera ni valida JWT y no gestiona almacenamiento/caducidad automáticamente. Ejemplo de tabla opcional:
+
+```sql
+CREATE TABLE api_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    expires_at DATETIME NOT NULL,
+    revoked_at DATETIME NULL
+) ENGINE=InnoDB;
+```
+
+Después de autenticar y autorizar al usuario, emitir por HTTPS:
+
+```php
+use Dasintranet\Framework\{Token, Db, Response};
+$token = Token::generate();
+Db::insert('INSERT INTO api_tokens (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [$userId, Token::hash($token)]);
+return Response::json(['token' => $token, 'expires_in' => 3600], 201, ['Cache-Control'=>'no-store']);
+```
+
+Middleware:
+
+```php
+use Dasintranet\Framework\{App, Request, Response, Token, Db};
+App::middleware('token', static function () {
+    $token = Request::bearerToken();
+    $access = $token === null ? false : Db::first('SELECT user_id FROM api_tokens WHERE token_hash=? AND expires_at>NOW() AND revoked_at IS NULL', [Token::hash($token)]);
+    if (!$access) {
+        return Response::json(['message'=>'Unauthorized'], 401, ['WWW-Authenticate'=>'Bearer']);
+    }
+    // Establecer identidad validada y comprobar permisos para la operación.
+    return true;
+});
+```
+
+Agrupa rutas y aplica `->middleware('token')`. Caducidad, rotación, revocación (`UPDATE api_tokens SET revoked_at=NOW() ...`), permisos y rate limiting son responsabilidades de la aplicación. Nunca almacenes ni registres tokens originales. Para JWT usa biblioteca mantenida mediante Composer con validación de firma, algoritmo, emisor, audiencia y expiración. No hay OAuth/JWT propio.
+
+### CORS
+
+```php
+App::cors([
+    'origins' => ['https://frontend.example'],
+    'methods' => ['GET','POST','PUT','PATCH','DELETE'],
+    'headers' => ['Content-Type','Authorization'],
+    'credentials' => false,
+    'max_age' => 600,
+]);
+```
+
+Opcional, global. Preflight `OPTIONS` valida origen, método y cabeceras solicitadas contra la política. Orígenes exactos (esquema, host y puerto), o `*` sin credenciales. CORS limita acceso de navegadores; no autentica ni impide peticiones directas, ni sustituye CSRF. Con cookies, usa lista exacta y `credentials=true` solo si realmente es necesario. Si un proxy ya administra CORS evita duplicar cabeceras.
+
+## Clientes HTTP
+
+`Api` y `ApiFree` son clases de instancia (varios clientes independientes). `HttpClient` es un único motor interno cURL; no necesitas usarlo directamente. `Api` admite Bearer y `getAccess()` Basic (GET, según contrato histórico); `ApiFree` admite peticiones sin token y sesión PHP compartida. HTTPS obligatorio para credenciales reconocidas; verificación TLS activada; redirecciones no seguidas automáticamente. No uses URLs de entrada sin lista de destinos permitidos (riesgo SSRF). No hagas llamadas a destinos de confianza con parámetros de URL arbitrarios; valida también DNS/red según despliegue.
 
 ```php
 use Dasintranet\Framework\Api;
-
-$api = new Api(
-    'https://api.ejemplo.com/usuarios',
-    'GET',
-    null,
-    $token
-);
-
-$datos = $api->response;
-$estadoHttp = $api->status;
+$api = new Api();
+$api->token = $token;
+$api->timeout = 15;
+$api->connectTimeout = 5;
+$api->headers = ['X-Request-ID: ejemplo'];
+$result = $api->exec('https://api.example.com/alumnos', 'POST', ['nombre'=>'Ana']);
+$status = $api->status;
 ```
 
-También existe `Api::getAccess($url, $client_id, $client_secret)` para una solicitud GET con autenticación HTTP Basic; exige HTTPS.
-
-### API sin autenticación
+`new Api($url=null,$method=null,$body=null,$token=null)` ejecuta si se da URL; `exec` mismos parámetros. `getAccess($url,$client_id,$client_secret)` hace GET con Basic. Para cambiar origen con un Bearer existente, pasa explícitamente el token nuevo en cuarto argumento o crea otro cliente. Un token vacío explícito elimina autenticación. No pongas Authorization/Cookie/API-Key en cabeceras personalizadas de Api; para API Keys puedes usar ApiFree con cabecera explícita HTTPS y cliente separado por origen.
 
 ```php
 use Dasintranet\Framework\ApiFree;
-
-$api = new ApiFree('https://api.ejemplo.com/estado', 'GET');
-
-$datos = $api->response;
-$estadoHttp = $api->status;
+$client = new ApiFree();
+$client->shareSession = false;
+$client->bodyEncoding = 'json';
+$client->exec('https://api.example.com/items', 'POST', ['id'=>1]);
 ```
 
-Si el cuerpo de respuesta contiene un objeto o arreglo JSON válido, `response` será el objeto o arreglo decodificado; en otros casos se conserva la respuesta original como texto. Un estado HTTP distinto de 2xx queda disponible en `$status` y no implica necesariamente una excepción; los fallos de transporte sí pueden producirla.
+`new ApiFree($url=null,$method=null,$body=null)` y `exec` con los mismos parámetros; si el constructor recibe URL ejecuta inmediatamente, por eso configura primero creando sin URL. `shareSession=true` (default) comparte sesión activa solo por HTTPS con mismo `SERVER_NAME` y `SERVER_PORT` o destinos explícitamente confiables en `sessionHosts`. Usa `sessionHosts=['https://intranet.example:443']`; nombres sin esquema implican HTTPS y puerto 443. Configura servidor/proxy de modo confiable; no compartas sesión con otros tenants no autorizados. Requiere mismo backend de sesiones, libera el bloqueo durante la llamada y reabre al terminar. Las cookies son credenciales: desactiva en clientes externos.
 
-Los clientes establecen un máximo de 5 segundos de conexión y 30 segundos por solicitud, verifican certificados TLS y **no siguen redirecciones automáticamente**.
+`forwardResponse=false` por defecto; `true` reenvía código HTTP y un conjunto limitado de cabeceras (content-type, cache-control, expires, etag, last-modified, vary, location), no Set-Cookie ni cuerpo. Actívalo solo si el endpoint externo es confiable y realmente actúas como intermediario. Si usas `Response` explícita, esta controla el estado final. No envíes cabeceras antes de la llamada.
 
-### Sesión web compartida entre rutas y `ApiFree`
+| Propiedad común | Comportamiento |
+|---|---|
+| `url`, `method`, `body` | Datos de solicitud retenidos; `exec` sin argumentos reutiliza; tercer argumento null explícito limpia body; GET/HEAD no lo envían |
+| `bodyEncoding` | `json` (default Api), `legacy` (default ApiFree), `form` |
+| `headers` | Lista de strings `Nombre: valor`, sustituyen defaults por nombre |
+| `connectTimeout`, `timeout` | 5 y 30 segundos, enteros positivos |
+| `caFile` | null o CA alternativa |
+| `maxResponseBytes` | null o límite positivo de bytes durante recepción |
+| `responseMode` | auto: objetos/arrays JSON o texto crudo; json: cualquier JSON válido o excepción; raw: texto original |
+| `status` | Estado HTTP, 0 antes de una llamada o ante error |
+| `response`, `rawBody` | Resultado decodificado y cuerpo sin alterar |
+| `responseHeaders` | Array de nombres en minúsculas a listas de valores |
+| `duration` | Segundos de petición |
 
-A partir de la versión **1.0.2**, `ApiFree` envía **automáticamente la cookie de la sesión PHP que ya está activa** cuando llama a una API del mismo servidor usando HTTPS. La aplicación debe iniciar su sesión de la manera habitual (por ejemplo `session_start()`) antes de utilizar `ApiFree`; el framework no inicia por su cuenta una sesión nueva.
+Modo `json` convierte arrays/objetos a JSON, strings se envían tal cual. `form` convierte arrays a URL encoded. `legacy` pasa arrays a cURL multipart (incluye `CURLFile`); se retira Content-Type manual para que cURL genere boundary. Configura Content-Type adecuado para otros strings. No se envía body para GET/HEAD. HTTP 4xx/5xx son respuestas normales; fallos de transporte/validación/JSON estricto lanzan excepción. No reutilices clientes con cabeceras secretas para distintos servidores. No hay retries automáticos.
 
 ```php
-use Dasintranet\Framework\ApiFree;
-
-session_start(); // Si todavía no está iniciada.
-$_SESSION['usuario_id'] = 123; // Normalmente ya establecido en el login.
-
-$api = new ApiFree();
-$respuesta = $api->exec(
-    'https://i12.preceptoria.com.ar/api/materias',
-    'POST',
-    json_encode(['carrera' => 'ASDA'], JSON_THROW_ON_ERROR)
-);
-
-// En la ruta /api/materias se puede leer la misma $_SESSION['usuario_id'].
-// La sesión se reabre automáticamente tras la petición cURL.
-$estado = $api->status;
-$cookieEnviada = $api->sessionForwarded;
+$client->responseMode = 'raw';
+$client->maxResponseBytes = 2_000_000;
+$client->exec('https://api.example.com/report', 'GET', null);
 ```
 
-La sesión se reenvía **solo si** hay una sesión PHP activa, el destino usa HTTPS y el host coincide con `$_SERVER['SERVER_NAME']`. Para despliegues en los que Nginx use un `SERVER_NAME` diferente del subdominio actual, declaralos expresamente:
-
-```php
-$api = new ApiFree();
-$api->sessionHosts = ['i12.preceptoria.com.ar', 'i202.preceptoria.com.ar'];
-$api->exec('https://i12.preceptoria.com.ar/api/privada');
-```
-
-Configurá **exclusivamente hosts propios y confiables**. Cada host debe compartir el mismo almacenamiento de sesiones, nombre de cookie, ID de sesión y configuración de PHP para que la sesión realmente sea accesible. Compartir el ID con otra instancia o con Laravel no basta para compartir automáticamente el estado de sus sesiones. **No funciona sobre HTTP sin cifrar**. Si deseás desactivar el reenvío de sesión:
-
-```php
-$api->shareSession = false;
-```
-
-La sesión se libera con `session_write_close()` antes de consultar la API y se vuelve a abrir al terminar, también cuando hay errores. Esto evita el bloqueo típico cuando una ruta web hace una petición HTTP a otra ruta del mismo servidor.
-
-### Body de solicitud y body de respuesta
-
-Se mantiene el orden de parámetros original: `new ApiFree($url, $method, $body)` y `exec($url, $method, $body)`.
-
-**Modo compatible:** por defecto `$bodyEncoding = 'legacy'`. Un `string` se envía literalmente, sin que el framework lo convierta de nuevo a JSON. Los arrays se pasan a cURL como en el código anterior.
-
-```php
-$api = new ApiFree();
-$respuesta = $api->exec(
-    'https://i12.preceptoria.com.ar/api/guardar',
-    'POST',
-    '{"nombre":"Ana","activo":true}'
-);
-```
-
-**Modo JSON:** si querés enviar directamente un array u objeto y que el framework lo codifique como JSON:
-
-```php
-$api = new ApiFree();
-$api->bodyEncoding = 'json';
-$respuesta = $api->exec(
-    'https://i12.preceptoria.com.ar/api/guardar',
-    'POST',
-    ['nombre' => 'Ana', 'activo' => true]
-);
-```
-
-**Modo formulario:** para una API que recibe `application/x-www-form-urlencoded`:
-
-```php
-$api->bodyEncoding = 'form';
-$api->exec($url, 'POST', ['nombre' => 'Ana']);
-```
-
-Para `POST`, `PUT`, `PATCH` y `DELETE` se envía el `body` correspondiente. `GET` y `HEAD` no llevan body. La respuesta JSON objeto se devuelve como `stdClass`, un JSON array como array PHP y cualquier otro contenido como texto, tal como sucedía anteriormente:
-
-```php
-$api->response;         // stdClass|array|string
-$api->rawBody;          // string sin modificar
-$api->status;           // estado HTTP del servidor remoto
-$api->responseHeaders;  // array de cabeceras HTTP por nombre
-```
-
-Como en el framework anterior, por defecto `ApiFree` también establece el código HTTP del cliente y reenvía un conjunto limitado de cabeceras seguras. **No imprime el body de manera automática**, solo lo devuelve. Si usás `ApiFree` como cliente interno en una página web y no querés cambiar el estado HTTP de esa página:
-
-```php
-$api->forwardResponse = false;
-```
-
-**Limitación:** `ApiFree` puede lanzar excepciones si cURL falla. La aplicación debe capturarlas. Para respuestas que se desean emitir como JSON, utilizá `json_encode($api->response, JSON_THROW_ON_ERROR)` o enviá `$api->rawBody` con el tipo de contenido adecuado.
-
-## Manejo de errores y seguridad
-
-- Las operaciones del framework pueden lanzar excepciones. La **aplicación** debe capturarlas y registrar el error sin mostrar trazas en producción.
-- En las plantillas PHP, escapá los valores antes de incluirlos en HTML.
-- Para PDO, usá siempre parámetros preparados para valores introducidos por usuarios.
-- El framework no incluye autenticación, autorización, protección CSRF, configuración CORS ni middleware de seguridad automáticos: cada aplicación debe implementar lo que necesite.
-- Para un 404, el enrutador busca `app/views/error404.php`; si no existe, muestra `404 Not Found`.
-- En producción, no expongas `vendor/`, `src/` ni archivos de configuración mediante el servidor web: serví únicamente `public/`.
-
-## Pruebas
-
-El repositorio incluye pruebas autocontenidas para `ApiFree` con simulación de cURL: no requieren servicios de red, MariaDB, una aplicación de ejemplo ni una versión específica de la extensión cURL.
+## Pruebas y publicación
 
 ```bash
-php tests/apifree_compat.php
+php tests/run.php
+find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
 ```
 
-Verifican sesión compartida y su reapertura, cuerpo de petición, respuesta JSON/texto, cabeceras y restricción de cookies para destinos externos. La integración HTTP real deberá comprobarse en el entorno de despliegue.
-
-Para verificar la sintaxis de una clase individual, podés usar:
+Pruebas de DB simulado, vistas/router/Request/Response/Token/CSRF y clientes cURL simulados. Las de integración DB necesitan una base de pruebas y permiso para crear tablas temporales; no apuntes a producción:
 
 ```bash
-php -l src/App.php
-php -l src/Loader.php
+export DB_HOST=127.0.0.1 DB_DATABASE=framework_test DB_USERNAME=framework_test
+# Define DB_PASSWORD mediante un mecanismo seguro.
+php tests/db_integration.php
 ```
 
-Las pruebas de integración de `Db`, `Api` y `ApiFree` requieren además los servicios y extensiones PHP correspondientes.
+HTTP real, en dos terminales:
 
-## Migración desde la versión 1.0
+```bash
+php -S 127.0.0.1:8765 tests/fixtures/http.php
+```
 
-1. Actualizá el framework a la versión 1.0.2 en una copia de pruebas de tu aplicación (sin reemplazar directamente producción).
-2. Actualizá el autoload de Composer y respetá las mayúsculas/minúsculas de `App.php`, `View.php`, `Db.php`, etc.
-3. Si la aplicación cargaba `app/loader.php`, sustituilo por `Loader::run($directorioApp)`.
-4. Revisá el tratamiento de errores: ahora las operaciones fallidas pueden lanzar excepciones.
-5. Usá `Db::transaction()` cuando varias escrituras deban ser atómicas.
-6. `ApiFree` comparte la sesión PHP con rutas internas HTTPS de forma automática (`shareSession = true`); revisá el host y cualquier configuración de subdominios.
-7. Revisá el modo de envío de `body`: por defecto `legacy`; para arrays enviados en JSON configurá `bodyEncoding = 'json'`.
-8. Comprobá el comportamiento de las vistas y layouts, y realizá las pruebas de integración antes de actualizar producción.
+```bash
+TEST_HTTP_URL=http://127.0.0.1:8765/ php tests/http_integration.php
+```
 
-## Estándares y alcance
+Workflow `.github/workflows/tests.yml` para PHP 8.4/8.5 y MariaDB 11.4, con prueba HTTP local. Si el paquete está dentro de un monorepo, adapta la ubicación del workflow y `working-directory`. No se ha ejecutado en GitHub desde esta entrega.
 
-El paquete utiliza **autoloading PSR-4** y sigue convenciones de estilo **PSR-12**. No implementa PSR-7 (objetos de solicitud/respuesta), PSR-15 (middleware HTTP) ni PSR-17 (fábricas HTTP). No son requisitos para utilizar este microframework.
+Para publicar, verifica los tests, revisa `git diff`, crea commit y etiqueta `v2.0.0` en el repositorio del paquete. No fijes el campo `version` en composer.json; Composer obtiene versión de tags. Tras publicar, las aplicaciones deben actualizar su restricción a `^2.0`, adaptar el código y ejecutar `composer update dasintranet/framework`.
 
-## Licencia
+## Migración y licencia
 
-El `composer.json` declara **MIT**.
+Consulta [CHANGELOG.md](CHANGELOG.md) y [UPGRADE.md](UPGRADE.md). La versión 2.0.0 rompe compatibilidad con `new Db()`, `new View()`, callback de `transaction` con instancia y algunos comportamientos de clientes HTTP. No despliegues sobre una aplicación 1.x sin adaptarla. No modifica Preceptoria directamente. Autoload PSR-4, licencia MIT y nombre del paquete conservados. No implementa PSR-7/15/17, ORM, DI, JWT propio, autenticación completa, colas ni caché.

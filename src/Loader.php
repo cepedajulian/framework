@@ -6,45 +6,37 @@ namespace Dasintranet\Framework;
 
 use InvalidArgumentException;
 
-/**
- * Initializes an application that uses the DasIntranet framework.
- *
- * Controllers are autoloaded through Composer (PSR-4), not required manually.
- */
 final class Loader
 {
-    /**
-     * Register the application's views, helper functions and route definitions.
-     *
-     * Calling boot() separately allows tests and command-line scripts to register
-     * the application without dispatching an HTTP request.
-     */
-    public static function boot(string $appDirectory): void
+    public static function boot(string|array $configuration): void
     {
-        $directory = realpath($appDirectory);
-
-        if ($directory === false || !is_dir($directory)) {
-            throw new InvalidArgumentException('Application directory not found: ' . $appDirectory);
+        if (is_string($configuration)) {
+            $directory = realpath($configuration);
+            if ($directory === false || !is_dir($directory)) {
+                throw new InvalidArgumentException('Application directory not found.');
+            }
+            $helper = $directory . '/controllers/functions.php';
+            $configuration = ['views' => $directory . '/views', 'functions' => is_file($helper) ? [$helper] : [], 'routes' => glob($directory . '/routes/*.php') ?: []];
         }
-
-        App::setViews($directory . '/views');
-
-        $functionsFile = $directory . '/controllers/functions.php';
-        if (is_file($functionsFile)) {
-            require_once $functionsFile;
+        if (array_diff_key($configuration, array_flip(['views', 'functions', 'routes']))) {
+            throw new InvalidArgumentException('Unknown Loader option.');
         }
-
-        // glob() returns paths in alphabetical order by default. Individual
-        // controllers remain lazily loaded by Composer's PSR-4 autoloader.
-        foreach (glob($directory . '/routes/*.php') ?: [] as $routeFile) {
-            require $routeFile;
+        if (isset($configuration['views'])) {
+            View::setPath($configuration['views']);
+        }
+        foreach (['functions', 'routes'] as $kind) {
+            foreach ($configuration[$kind] ?? [] as $file) {
+                if (!is_file($file)) {
+                    throw new InvalidArgumentException('File not found: ' . $file);
+                }
+                require_once $file;
+            }
         }
     }
 
-    /** Initialize the application and dispatch the current HTTP request. */
-    public static function run(string $appDirectory): void
+    public static function run(string|array $configuration): void
     {
-        self::boot($appDirectory);
+        self::boot($configuration);
         App::run();
     }
 }

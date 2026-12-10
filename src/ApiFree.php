@@ -39,10 +39,18 @@ class ApiFree
     public string $bodyEncoding = 'legacy';
 
     /**
-     * Preserve the old behavior of propagating the API's HTTP status and safe
+     * Opt in to the old behavior of propagating the API's HTTP status and safe
      * response headers to the current web response. No automatic body echo.
      */
-    public bool $forwardResponse = true;
+    public bool $forwardResponse = false;
+    public int $connectTimeout = 5;
+    public int $timeout = 30;
+    public string $responseMode = 'auto';
+    public ?string $caFile = null;
+    public ?int $maxResponseBytes = null;
+    public array $headers = [];
+    public float $duration = 0.0;
+    private ?string $credentialOrigin = null;
 
     public function __construct($url = null, $method = null, $body = null)
     {
@@ -54,27 +62,40 @@ class ApiFree
 
     public function exec($url = null, $method = null, $body = null): mixed
     {
-        $this->apply($url, $method, $body);
-        if ($this->url === null) {
-            throw new InvalidArgumentException('An API URL is required.');
-        }
-
         $this->status = 0;
         $this->response = null;
         $this->rawBody = '';
         $this->responseHeaders = [];
         $this->sessionForwarded = false;
+        $this->duration = 0.0;
+        $this->apply($url, $method, $body);
+        if (func_num_args() >= 3) { $this->body = $body; }
+        if ($this->url === null) {
+            throw new InvalidArgumentException('An API URL is required.');
+        }
+
+        $origin = HttpClient::origin($this->url);
+        foreach ($this->headers as $header) {
+            if (is_string($header) && preg_match('/^(Authorization|Proxy-Authorization|Cookie|X-API-Key):/i', $header)) {
+                if ($this->credentialOrigin !== null && $this->credentialOrigin !== $origin) {
+                    throw new InvalidArgumentException('Use a new client when sending custom credentials to another origin.');
+                }
+                $this->credentialOrigin = $origin;
+            }
+        }
 
         $result = HttpClient::request(
             $this->url,
             $this->method,
             $this->body,
-            ['Accept: application/json', 'Content-Type: application/json'],
+            HttpClient::headers(['Accept: application/json', 'Content-Type: application/json'], $this->headers),
             $this->shareSession,
             $this->sessionHosts,
-            $this->bodyEncoding
+            $this->bodyEncoding,
+            ['connectTimeout' => $this->connectTimeout, 'timeout' => $this->timeout, 'responseMode' => $this->responseMode, 'caFile' => $this->caFile, 'maxResponseBytes' => $this->maxResponseBytes]
         );
 
+        $this->duration = $result['duration'];
         $this->status = $result['status'];
         $this->response = $result['response'];
         $this->rawBody = $result['rawBody'];

@@ -3,15 +3,17 @@
     "description": "Lightweight PHP framework for DasIntranet",
     "type": "library",
     "license": "MIT",
-    "keywords": ["php", "framework"],
+    "keywords": [
+        "php",
+        "framework"
+    ],
     "require": {
-        "php": "^8.4",
-        "ext-json": "*",
-        "ext-pdo": "*"
+        "php": "^8.4"
     },
     "suggest": {
         "ext-pdo_mysql": "Required for the Db class when using MariaDB/MySQL",
-        "ext-curl": "Required for Api and ApiFree HTTP requests"
+        "ext-curl": "Required for Api and ApiFree HTTP requests",
+        "ext-pdo": "Required when using Db"
     },
     "autoload": {
         "psr-4": {

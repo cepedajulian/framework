@@ -48,6 +48,7 @@ function curl_error(FakeCurlHandle $handle): string {return 'fake cURL failure';
 
 require dirname(__DIR__) . '/src/HttpClient.php';
 require dirname(__DIR__) . '/src/ApiFree.php';
+require dirname(__DIR__) . '/src/Api.php';
 
 function expect(bool $condition, string $message): void
 {
@@ -69,6 +70,8 @@ $_SERVER['SERVER_NAME'] = 'internal.test';
 
 nextResult('{"ok":true,"amount":7}', 201);
 $client = new ApiFree();
+expect($client->forwardResponse === false, 'Response forwarding is opt-in in 2.0');
+$client->forwardResponse = true;
 $response = $client->exec('https://internal.test/api/guardar', 'POST', '{"a":1}');
 $request = lastRequest();
 expect($client->shareSession === true, 'Automatic local-session forwarding enabled by default');
@@ -149,6 +152,28 @@ try {
 }
 expect(session_status() === PHP_SESSION_ACTIVE && $_SESSION['account_id'] === 75,
     'Web session reopened even when the API request fails');
+
+nextResult('{}');
+$client->exec('https://internal.test:8443/api', 'GET');
+expect(!$client->sessionForwarded, 'No automatic session on different port');
+nextResult('{}');
+$client->sessionHosts = ['https://internal.test:8443'];
+$client->exec('https://internal.test:8443/api', 'GET');
+expect($client->sessionForwarded, 'Explicit HTTPS origin with port');
+nextResult('42');
+$api = new Api();
+$api->token = 'token-123';
+$api->responseMode = 'json';
+$api->timeout = 12;
+$api->exec('https://api.example/test', 'POST', ['a'=>1]);
+expect($api->response === 42 && $api->rawBody === '42', 'Api strict JSON and raw response');
+expect(lastRequest()['options'][CURLOPT_POSTFIELDS] === '{"a":1}', 'Api JSON array encoding');
+expect(lastRequest()['options'][CURLOPT_TIMEOUT] === 12, 'Configurable timeout');
+try { $api->exec('https://other.example/test'); throw new \LogicException('Expected origin guard'); } catch (\InvalidArgumentException) { expect($api->status === 0 && $api->response === null, 'Origin guard resets response'); }
+try { $api->exec('http://api.example/test', 'GET', null, 'new-token'); throw new \LogicException('Expected HTTPS guard'); } catch (\InvalidArgumentException) { expect(true, 'Bearer HTTPS guard'); }
+nextResult('{}');
+$api->exec('https://other.example/test', 'GET', null, 'new-token');
+expect(in_array('Authorization: Bearer new-token', lastRequest()['options'][CURLOPT_HTTPHEADER], true), 'Explicit token for new origin');
 
 session_write_close();
 echo implode("\n", $GLOBALS['testLogs']) . "\nAll ApiFree compatibility tests passed.\n";
