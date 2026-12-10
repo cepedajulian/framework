@@ -1,5 +1,7 @@
 # Dasintranet Framework 2.0.0
 
+**Español** · [English](README.en.md)
+
 Microframework PHP nativo para aplicaciones web y APIs REST. SQL directo mediante PDO, vistas PHP sin compilación, enrutamiento y clientes HTTP. Sin dependencias PHP externas, sin estructura MVC obligatoria y sin `.env` obligatorio.
 
 ## Índice
@@ -22,7 +24,7 @@ PHP 8.4 o posterior dentro de la serie 8.x, Composer 2. PDO y `pdo_mysql` solo p
 
 Paquete: `dasintranet/framework`, namespace `Dasintranet\Framework`, autoload PSR-4.
 
-Una vez publicado el tag `v2.0.0` en el repositorio del paquete y disponible en Packagist:
+Instala la versión 2.0.0 publicada en Packagist:
 
 ```bash
 composer require dasintranet/framework:^2.0
@@ -44,7 +46,7 @@ Para desarrollar con el framework local (sin publicar todavía), organiza dos ca
 composer install
 ```
 
-Si el repositorio del paquete no está en Packagist, se puede declarar como repositorio Composer de tipo `vcs` con su URL Git real. El `composer.json` del paquete debe estar en la raíz del repositorio/tag. Si el framework se encuentra dentro de otro repositorio, publica el paquete por separado o usa una estrategia de distribución compatible. No se ha publicado ningún tag desde esta entrega.
+Si el repositorio del paquete no está en Packagist, se puede declarar como repositorio Composer de tipo `vcs` con su URL Git real. El `composer.json` del paquete debe estar en la raíz del repositorio/tag. Si el framework se encuentra dentro de otro repositorio, publica el paquete por separado o usa una estrategia de distribución compatible.
 
 ## Primer proyecto
 
@@ -602,7 +604,7 @@ TEST_HTTP_URL=http://127.0.0.1:8765/ php tests/http_integration.php
 
 Workflow `.github/workflows/tests.yml` para PHP 8.4/8.5 y MariaDB 11.4, con prueba HTTP local. Si el paquete está dentro de un monorepo, adapta la ubicación del workflow y `working-directory`. No se ha ejecutado en GitHub desde esta entrega.
 
-Para publicar, verifica los tests, revisa `git diff`, crea commit y etiqueta `v2.0.0` en el repositorio del paquete. No fijes el campo `version` en composer.json; Composer obtiene versión de tags. Tras publicar, las aplicaciones deben actualizar su restricción a `^2.0`, adaptar el código y ejecutar `composer update dasintranet/framework`.
+Para publicar futuras versiones de código, verifica los tests, revisa `git diff`, crea un commit y una nueva etiqueta de versión en el repositorio del paquete. No es necesario mover la etiqueta `v2.0.0` para actualizar únicamente la documentación. No fijes el campo `version` en composer.json; Composer obtiene versión de tags. Tras publicar, las aplicaciones deben actualizar su restricción a `^2.0`, adaptar el código y ejecutar `composer update dasintranet/framework`.
 
 ## Migración y licencia
 

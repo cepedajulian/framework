@@ -1,5 +1,7 @@
 # Historial de cambios
 
+**Español** · [English](CHANGELOG.en.md)
+
 ## 2.0.0 – Núcleo estático, modular y API REST
 
 Base: ZIP 1.0.2 (21/11/2026). Actualización mayor incompatible de DB y View.
